@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>席替え抽選</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f5f3ee;
+    --surface: #ffffff;
+    --surface2: #f0ede6;
+    --border: #ddd9d0;
+    --text: #1a1a1a;
+    --muted: #888880;
+    --red: #e52222;
+    --red-dark: #b81a1a;
+    --red-light: #fdeaea;
+    --green: #1a9e5a;
+    --slot-bg: #f7f5f0;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  header {
+    width: 100%;
+    max-width: 800px;
+    padding: 2rem 1.5rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  h1 {
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: clamp(2rem, 6vw, 3rem);
+    font-weight: 900;
+    letter-spacing: 0.12em;
+    color: var(--text);
+  }
+
+  .subtitle { display: none; }
+
+  .main {
+    width: 100%;
+    max-width: 800px;
+    padding: 2rem 1.5rem 4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  /* Setup */
+  .setup-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.5rem;
+  }
+
+  .panel-label {
+    font-size: 0.68rem;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+  }
+
+  .setup-row {
+    display: flex;
+    gap: 1.5rem;
+    align-items: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .field { display: flex; flex-direction: column; gap: 4px; }
+
+  .field label {
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+  }
+
+  .field input {
+    width: 90px;
+    background: var(--slot-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 1rem;
+    padding: 0.5rem 0.75rem;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  .field input:focus { border-color: var(--text); }
+
+  /* Machine */
+  .machine-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2.5rem 1.5rem 2rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2rem;
+    transition: background 0.4s;
+  }
+
+  .machine-panel.flash { animation: panel-flash 0.7s ease; }
+
+  @keyframes panel-flash {
+    0%   { background: var(--surface); }
+    30%  { background: #e8faf0; }
+    100% { background: var(--surface); }
+  }
+
+  /* Slot drums */
+  .slot-wrap {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .slot-drum {
+    width: 90px;
+    height: 112px;
+    background: var(--slot-bg);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+    box-shadow: inset 0 4px 12px rgba(0,0,0,0.05);
+  }
+
+  .slot-drum::before,
+  .slot-drum::after {
+    content: '';
+    position: absolute;
+    left: 0; right: 0;
+    height: 32px;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .slot-drum::before {
+    top: 0;
+    background: linear-gradient(to bottom, var(--slot-bg) 20%, transparent);
+  }
+
+  .slot-drum::after {
+    bottom: 0;
+    background: linear-gradient(to top, var(--slot-bg) 20%, transparent);
+  }
+
+  .slot-center-line {
+    position: absolute;
+    top: 50%; left: 8px; right: 8px;
+    height: 1.5px;
+    background: rgba(229,34,34,0.15);
+    transform: translateY(-50%);
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  .slot-reel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    will-change: transform;
+  }
+
+  .slot-digit {
+    width: 100%;
+    height: 112px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 3.4rem;
+    font-weight: bold;
+    color: var(--text);
+    flex-shrink: 0;
+    transition: color 0.2s;
+  }
+
+  .slot-digit.hi { color: var(--red); }
+
+  /* Big red button */
+  .btn-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+  }
+
+  .btn-hint {
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    min-height: 1.1rem;
+    text-align: center;
+  }
+
+  .big-red-btn {
+    width: 156px;
+    height: 156px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, #ff4444, var(--red) 55%, #c01010);
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 1.15rem;
+    letter-spacing: 0.14em;
+    color: #fff;
+    text-transform: uppercase;
+    box-shadow:
+      0 8px 0 var(--red-dark),
+      0 14px 30px rgba(229,34,34,0.28);
+    transition: transform 0.1s, box-shadow 0.1s;
+    user-select: none;
+    position: relative;
+  }
+
+  .big-red-btn::after {
+    content: '';
+    position: absolute;
+    top: 16%;
+    left: 22%;
+    width: 55%;
+    height: 28%;
+    background: rgba(255,255,255,0.22);
+    border-radius: 50%;
+    filter: blur(5px);
+    pointer-events: none;
+  }
+
+  .big-red-btn:hover:not(:disabled) {
+    transform: translateY(-3px);
+    box-shadow: 0 11px 0 var(--red-dark), 0 18px 36px rgba(229,34,34,0.35);
+  }
+
+  .big-red-btn:active:not(:disabled) {
+    transform: translateY(7px);
+    box-shadow: 0 1px 0 var(--red-dark), 0 4px 12px rgba(229,34,34,0.18);
+  }
+
+  .big-red-btn:disabled {
+    background: radial-gradient(circle at 38% 32%, #ccc, #aaa);
+    box-shadow: 0 6px 0 #999, 0 8px 16px rgba(0,0,0,0.1);
+    cursor: not-allowed;
+  }
+
+  @keyframes btn-glow {
+    from { box-shadow: 0 8px 0 var(--red-dark), 0 14px 24px rgba(229,34,34,0.28); }
+    to   { box-shadow: 0 8px 0 var(--red-dark), 0 14px 44px rgba(229,34,34,0.5); }
+  }
+
+  .big-red-btn.spinning {
+    animation: btn-glow 0.45s ease infinite alternate;
+  }
+
+  /* result */
+  .result-text {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 1rem;
+    color: var(--green);
+    letter-spacing: 0.1em;
+    min-height: 1.4rem;
+    text-align: center;
+  }
+
+  /* progress */
+  .progress-row {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    max-width: 320px;
+  }
+
+  .progress-bar-wrap {
+    flex: 1;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    background: var(--red);
+    border-radius: 2px;
+    transition: width 0.4s ease;
+    width: 0%;
+  }
+
+  .progress-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+    white-space: nowrap;
+    min-width: 52px;
+    text-align: right;
+  }
+
+  .done-text {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.82rem;
+    letter-spacing: 0.18em;
+    color: var(--green);
+    text-align: center;
+    display: none;
+  }
+
+  .done-text.visible { display: block; animation: pop-in 0.4s ease; }
+
+  @keyframes pop-in {
+    from { transform: scale(0.8); opacity: 0; }
+    to   { transform: scale(1); opacity: 1; }
+  }
+
+  /* History */
+  .history-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem 1.5rem;
+    display: none;
+  }
+
+  .history-panel.visible { display: block; }
+
+  .panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+  }
+
+  .history-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .history-chip {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.78rem;
+    background: var(--slot-bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 4px 12px;
+    color: var(--text);
+    animation: pop-in 0.3s cubic-bezier(0.34,1.56,0.64,1);
+  }
+
+  .history-chip .n { color: var(--red); font-weight: bold; margin-right: 3px; }
+
+  /* Seat map */
+  .seatmap-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem 1.5rem;
+    display: none;
+  }
+
+  .seatmap-panel.visible { display: block; }
+
+  .blackboard {
+    background: #e8f4e8;
+    border: 1px dashed #8ec88e;
+    border-radius: 4px;
+    text-align: center;
+    padding: 8px;
+    font-size: 0.68rem;
+    letter-spacing: 0.18em;
+    color: #3a7a3a;
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+  }
+
+  .seat-grid { display: grid; gap: 6px; }
+
+  .seat-cell {
+    background: var(--slot-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .seat-cell .s-num {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+
+  .seat-cell.assigned {
+    background: var(--surface);
+    border-color: #ddd;
+    animation: seat-pop 0.4s cubic-bezier(0.34,1.56,0.64,1);
+  }
+
+  .seat-cell.assigned .s-num {
+    font-size: 1.15rem;
+    font-weight: bold;
+    color: var(--red);
+  }
+
+  @keyframes seat-pop {
+    from { transform: scale(0.72); background: #e8faf0; border-color: var(--green); }
+    to   { transform: scale(1); }
+  }
+
+  /* ── Special corner seat ── */
+  .seat-cell.corner {
+    background: #fff8e1;
+    border-color: #f5a623;
+    animation: corner-seat-pop 0.5s cubic-bezier(0.34,1.56,0.64,1);
+  }
+
+  .seat-cell.corner .s-num { color: #e67e00; }
+
+  @keyframes corner-seat-pop {
+    from { transform: scale(0.6); background: #ffe566; border-color: #f5a623; }
+    to   { transform: scale(1); }
+  }
+
+  /* Full-screen flash overlay */
+  #flashOverlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0;
+  }
+
+  #flashOverlay.go {
+    animation: fullscreen-flash 1.6s ease forwards;
+  }
+
+  @keyframes fullscreen-flash {
+    0%   { opacity: 0;    background: #fff200; }
+    8%   { opacity: 0.85; background: #fff200; }
+    18%  { opacity: 0.2;  background: #fff200; }
+    26%  { opacity: 0.8;  background: #ffaa00; }
+    36%  { opacity: 0.15; background: #ffaa00; }
+    44%  { opacity: 0.7;  background: #ff6600; }
+    54%  { opacity: 0.1;  background: #ff6600; }
+    62%  { opacity: 0.5;  background: #fff200; }
+    72%  { opacity: 0.05; }
+    100% { opacity: 0; }
+  }
+
+  /* Special banner */
+  #specialBanner {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  #specialBanner.go { display: flex; animation: banner-in 2.6s ease forwards; }
+
+  @keyframes banner-in {
+    0%   { opacity: 0; transform: scale(0.4); }
+    15%  { opacity: 1; transform: scale(1.12); }
+    25%  { transform: scale(0.96); }
+    35%  { transform: scale(1.05); opacity: 1; }
+    70%  { opacity: 1; }
+    100% { opacity: 0; transform: scale(1.02); }
+  }
+
+  .special-label {
+    font-family: 'Noto Sans JP', sans-serif;
+    font-weight: 900;
+    font-size: clamp(2.4rem, 8vw, 4.5rem);
+    color: #e67e00;
+    text-shadow: 0 4px 0 #a04800, 0 0 40px rgba(255,180,0,0.7);
+    letter-spacing: 0.1em;
+    text-align: center;
+    line-height: 1.1;
+  }
+
+  .special-sub {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: clamp(1rem, 3vw, 1.5rem);
+    color: #c05000;
+    letter-spacing: 0.2em;
+    text-align: center;
+  }
+
+  .slot-drum.drumroll {
+    border-color: #f5a623;
+    box-shadow: inset 0 4px 12px rgba(0,0,0,0.05), 0 0 14px rgba(245,166,35,0.5);
+  }
+
+  .btn-reset {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+  }
+
+  .btn-reset:hover { border-color: var(--red); color: var(--red); background: var(--red-light); }
+</style>
+</head>
+<body>
+
+<div id="flashOverlay"></div>
+<div id="specialBanner">
+  <div class="special-label">🎉 後ろの角！</div>
+  <div class="special-sub">SPECIAL SEAT</div>
+</div>
+
+<header>
+  <h1>席替え抽選システム</h1>
+</header>
+
+<div class="main">
+
+  <div class="setup-panel" id="setupPanel">
+    <div class="panel-label">// 設定</div>
+    <div class="setup-row">
+      <div class="field">
+        <label>生徒数</label>
+        <input type="number" id="studentCount" value="30" min="1" max="99">
+      </div>
+      <div class="field">
+        <label>列数（横）</label>
+        <input type="number" id="colsInput" value="6" min="1" max="12">
+      </div>
+      <div class="field">
+        <label>行数（縦）</label>
+        <input type="number" id="rowsInput" value="5" min="1" max="10">
+      </div>
+    </div>
+  </div>
+
+  <div class="machine-panel" id="machinePanel">
+    <div class="slot-wrap" id="slotWrap"></div>
+
+    <div class="btn-area">
+      <div class="btn-hint" id="btnHint">ボタンを押して抽選開始</div>
+      <button class="big-red-btn" id="mainBtn" onclick="pullLever()">DRAW</button>
+    </div>
+
+    <div class="result-text" id="resultText"></div>
+
+    <div class="progress-row">
+      <div class="progress-bar-wrap">
+        <div class="progress-bar-fill" id="progressFill"></div>
+      </div>
+      <div class="progress-label" id="progressLabel">0 / 0</div>
+    </div>
+
+    <div class="done-text" id="doneText">✦ ALL SEATS ASSIGNED ✦</div>
+  </div>
+
+  <div class="history-panel" id="historyPanel">
+    <div class="panel-header">
+      <div class="panel-label" style="margin:0;">// 抽選結果</div>
+      <button class="btn-reset" onclick="resetAll()">リセット</button>
+    </div>
+    <div class="history-grid" id="historyGrid"></div>
+  </div>
+
+  <div class="seatmap-panel" id="seatmapPanel">
+    <div class="panel-header">
+      <div class="panel-label" style="margin:0;">// 座席表</div>
+    </div>
+    <div class="blackboard">■ 黒板 · 前方 ■</div>
+    <div class="seat-grid" id="seatGrid"></div>
+  </div>
+
+</div>
+
+<script>
+let totalStudents, cols, rows, seatPool, currentStudent, isSpinning;
+
+function init() {
+  totalStudents = parseInt(document.getElementById('studentCount').value) || 30;
+  cols = parseInt(document.getElementById('colsInput').value) || 6;
+  rows = parseInt(document.getElementById('rowsInput').value) || 5;
+  const total = cols * rows;
+
+  seatPool = Array.from({length: total}, (_, i) => i + 1);
+  for (let i = seatPool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [seatPool[i], seatPool[j]] = [seatPool[j], seatPool[i]];
+  }
+
+  currentStudent = 1;
+  isSpinning = false;
+
+  document.getElementById('historyPanel').classList.remove('visible');
+  document.getElementById('seatmapPanel').classList.remove('visible');
+  document.getElementById('historyGrid').innerHTML = '';
+  document.getElementById('doneText').classList.remove('visible');
+  document.getElementById('resultText').textContent = '';
+  document.getElementById('btnHint').textContent = 'ボタンを押して抽選開始';
+
+  const btn = document.getElementById('mainBtn');
+  btn.disabled = false;
+  btn.classList.remove('spinning');
+  btn.textContent = 'DRAW';
+
+  updateProgress();
+  buildDrums();
+  buildSeatGrid();
+}
+
+function buildDrums() {
+  const total = cols * rows;
+  const digits = String(total).length;
+  const wrap = document.getElementById('slotWrap');
+  wrap.innerHTML = '';
+
+  for (let d = 0; d < digits; d++) {
+    const drum = document.createElement('div');
+    drum.className = 'slot-drum';
+
+    const reel = document.createElement('div');
+    reel.className = 'slot-reel';
+    reel.id = 'reel' + d;
+
+    for (let n = 0; n <= 9; n++) {
+      const el = document.createElement('div');
+      el.className = 'slot-digit';
+      el.textContent = n;
+      reel.appendChild(el);
+    }
+
+    drum.appendChild(reel);
+    drum.appendChild(Object.assign(document.createElement('div'), {className: 'slot-center-line'}));
+    wrap.appendChild(drum);
+  }
+
+  setDrums(0, false);
+}
+
+function setDrums(num, animate) {
+  const total = cols * rows;
+  const digits = String(total).length;
+  const str = String(num).padStart(digits, '0');
+
+  for (let d = 0; d < digits; d++) {
+    const reel = document.getElementById('reel' + d);
+    if (!reel) continue;
+    const digit = parseInt(str[d]);
+    const targetY = -digit * 112;
+
+    if (animate) {
+      reel.style.transition = 'none';
+      reel.style.transform = 'translateY(0px)';
+      void reel.offsetHeight;
+
+      const dur = 480 + d * 200;
+      const totalPx = (2 + d) * 10 * 112 + digit * 112;
+
+      reel.style.transition = `transform ${dur}ms cubic-bezier(0.2, 0.8, 0.1, 1)`;
+      requestAnimationFrame(() => {
+        reel.style.transform = `translateY(-${totalPx}px)`;
+        setTimeout(() => {
+          reel.style.transition = 'none';
+          reel.style.transform = `translateY(${targetY}px)`;
+          reel.querySelectorAll('.slot-digit').forEach((el, i) => {
+            el.classList.toggle('hi', i === digit);
+          });
+        }, dur + 40);
+      });
+    } else {
+      reel.style.transition = 'none';
+      reel.style.transform = `translateY(${targetY}px)`;
+      reel.querySelectorAll('.slot-digit').forEach((el, i) => {
+        el.classList.toggle('hi', i === digit);
+      });
+    }
+  }
+}
+
+function buildSeatGrid() {
+  const grid = document.getElementById('seatGrid');
+  grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  grid.innerHTML = '';
+  for (let i = 1; i <= cols * rows; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'seat-cell';
+    cell.id = 'seat' + i;
+    cell.innerHTML = `<span class="s-num">${i}</span>`;
+    grid.appendChild(cell);
+  }
+}
+
+function updateProgress() {
+  const done = currentStudent - 1;
+  const pct = totalStudents > 0 ? (done / totalStudents) * 100 : 0;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressLabel').textContent = `${done} / ${totalStudents}`;
+}
+
+function isCornerSeat(seatNum) {
+  // 後ろ左端: 最終行の一番左 = (rows-1)*cols + 1
+  // 後ろ右端: 最終行の一番右 = rows*cols
+  const backLeft  = (rows - 1) * cols + 1;
+  const backRight = rows * cols;
+  return seatNum === backLeft || seatNum === backRight;
+}
+
+function triggerCornerEffect() {
+  // ドラムに金色ハイライト
+  document.querySelectorAll('.slot-drum').forEach(d => {
+    d.classList.add('drumroll');
+    setTimeout(() => d.classList.remove('drumroll'), 2600);
+  });
+
+  // 画面フラッシュ
+  const overlay = document.getElementById('flashOverlay');
+  overlay.classList.remove('go');
+  void overlay.offsetHeight;
+  overlay.classList.add('go');
+  setTimeout(() => overlay.classList.remove('go'), 1700);
+
+  // 特別バナー
+  const banner = document.getElementById('specialBanner');
+  banner.classList.remove('go');
+  void banner.offsetHeight;
+  banner.classList.add('go');
+  setTimeout(() => banner.classList.remove('go'), 2700);
+}
+
+function pullLever() {
+  if (isSpinning || currentStudent > totalStudents) return;
+
+  if (currentStudent === 1) {
+    document.getElementById('historyPanel').classList.add('visible');
+    document.getElementById('seatmapPanel').classList.add('visible');
+  }
+
+  isSpinning = true;
+  const btn = document.getElementById('mainBtn');
+  btn.disabled = true;
+  btn.classList.add('spinning');
+  btn.textContent = '...';
+  document.getElementById('btnHint').textContent = `${currentStudent} 人目`;
+  document.getElementById('resultText').textContent = '';
+
+  const finalSeat = seatPool[currentStudent - 1];
+  const corner = isCornerSeat(finalSeat);
+
+  // コーナー席の時はドラムロール風に長めに回す
+  const maxTicks = corner ? 32 : 14;
+  const tickInterval = corner ? 40 : 55;
+  let ticks = 0;
+
+  const iv = setInterval(() => {
+    setDrums(Math.floor(Math.random() * (cols * rows)) + 1, false);
+    // コーナー席は後半だけ少し遅くしてじらす
+    if (corner && ticks === 20) {
+      clearInterval(iv);
+      let slowTicks = 0;
+      const slowIv = setInterval(() => {
+        setDrums(Math.floor(Math.random() * (cols * rows)) + 1, false);
+        if (++slowTicks >= 10) {
+          clearInterval(slowIv);
+          setDrums(finalSeat, true);
+          const maxDur = 480 + (String(cols * rows).length - 1) * 200 + 180;
+          setTimeout(() => finalize(finalSeat), maxDur);
+        }
+      }, 120);
+      return;
+    }
+    if (++ticks >= maxTicks && !corner) {
+      clearInterval(iv);
+      setDrums(finalSeat, true);
+      const maxDur = 480 + (String(cols * rows).length - 1) * 200 + 180;
+      setTimeout(() => finalize(finalSeat), maxDur);
+    }
+  }, tickInterval);
+}
+
+function finalize(seatNum) {
+  const corner = isCornerSeat(seatNum);
+
+  if (corner) {
+    triggerCornerEffect();
+    document.getElementById('resultText').textContent = `🎉 後ろの角！　${seatNum} 番`;
+    document.getElementById('resultText').style.color = '#e67e00';
+    document.getElementById('resultText').style.fontSize = '1.2rem';
+    document.getElementById('resultText').style.fontWeight = 'bold';
+  } else {
+    const panel = document.getElementById('machinePanel');
+    panel.classList.add('flash');
+    setTimeout(() => panel.classList.remove('flash'), 700);
+    document.getElementById('resultText').textContent = `► 座席番号　${seatNum} 番`;
+    document.getElementById('resultText').style.color = '';
+    document.getElementById('resultText').style.fontSize = '';
+    document.getElementById('resultText').style.fontWeight = '';
+  }
+
+  const chip = document.createElement('div');
+  chip.className = 'history-chip';
+  chip.innerHTML = corner
+    ? `<span class="n">${String(seatNum).padStart(2,'0')}</span>番 🎉 後ろの角！ — ${currentStudent}人目`
+    : `<span class="n">${String(seatNum).padStart(2,'0')}</span>番 — ${currentStudent}人目`;
+  document.getElementById('historyGrid').appendChild(chip);
+
+  const cell = document.getElementById('seat' + seatNum);
+  if (cell) {
+    cell.classList.add(corner ? 'corner' : 'assigned');
+    cell.innerHTML = `<span class="s-num">${seatNum}</span>`;
+  }
+
+  currentStudent++;
+  updateProgress();
+  isSpinning = false;
+
+  const btn = document.getElementById('mainBtn');
+  btn.classList.remove('spinning');
+
+  if (currentStudent > totalStudents) {
+    btn.disabled = true;
+    btn.textContent = 'DONE';
+    document.getElementById('btnHint').textContent = '全員の抽選が完了しました';
+    document.getElementById('doneText').classList.add('visible');
+  } else {
+    btn.disabled = false;
+    btn.textContent = 'DRAW';
+    document.getElementById('btnHint').textContent = `${currentStudent} 人目 — ボタンを押してください`;
+  }
+}
+
+function resetAll() {
+  if (!confirm('リセットしますか？')) return;
+  init();
+}
+
+window.addEventListener('load', init);
+['studentCount','colsInput','rowsInput'].forEach(id => {
+  document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById(id)?.addEventListener('change', init);
+  });
+});
+document.addEventListener('DOMContentLoaded', () => {
+  ['studentCount','colsInput','rowsInput'].forEach(id => {
+    document.getElementById(id).addEventListener('change', init);
+  });
+});
+</script>
+</body>
+</html>
